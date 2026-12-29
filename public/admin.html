@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KH Timer 1.1 Admin</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; padding-bottom: 40px;
+    font-family: -apple-system, 'Segoe UI', Arial, sans-serif;
+    background: #111; color: #eee;
+  }
+  #page { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: #999; font-size: 0.85rem; margin-bottom: 16px; }
+  section { margin-bottom: 24px; }
+  h2 { font-size: 1rem; color: #bbb; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem;
+    font-weight: 600; cursor: pointer; color: #fff;
+  }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .monitor {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #1c1c1c; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+  }
+  .monitor.selected { outline: 2px solid #4caf50; }
+  .btn-select { background: #2e7d32; }
+  .btn-select[disabled] { background: #333; cursor: default; }
+  .btn-save { background: #2e7d32; }
+  .refresh { background: none; color: #4caf50; text-decoration: underline; padding: 4px; }
+  select {
+    background: #1c1c1c; color: #eee; border: 1px solid #333; border-radius: 8px;
+    padding: 10px; font-size: 1rem; width: 100%;
+  }
+  input[type=color] {
+    width: 48px; height: 38px; padding: 2px; border: 1px solid #333; border-radius: 8px;
+    background: #1c1c1c; cursor: pointer;
+  }
+  .field-label { font-size: 0.85rem; color: #999; margin-bottom: 4px; }
+  input[type=date] {
+    background: #1c1c1c; color: #eee; border: 1px solid #333; border-radius: 8px;
+    padding: 9px 10px; font-size: 0.95rem;
+  }
+  .log-entry {
+    background: #1c1c1c; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px;
+  }
+  .log-entry .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .log-entry .title { font-weight: 600; }
+  .log-entry .time { font-size: 0.8rem; color: #999; }
+  .log-entry .nums { font-size: 0.85rem; color: #ccc; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .log-entry .over { color: #f44336; font-weight: 600; }
+  .log-entry .under { color: #8bc34a; font-weight: 600; }
+  .log-entry .tag {
+    display: inline-block; font-size: 0.7rem; text-transform: uppercase; color: #999;
+    border: 1px solid #333; border-radius: 4px; padding: 1px 6px; margin-left: 6px;
+  }
+</style>
+</head>
+<body>
+<div id="page">
+<h1>Admin settings</h1>
+<div class="sub"><a href="control.html" style="color:#4caf50;">&larr; Back to control page</a></div>
+
+<section>
+  <h2>Network access <button class="refresh" onclick="loadNetwork()">refresh</button></h2>
+  <div class="sub">If your router gives this PC a new address (after a reboot, power cut, etc.), open this admin page <b>on the PC itself</b> to see the new one to type on your phone.</div>
+  <div id="networkList"></div>
+</section>
+
+<section>
+  <h2>Display monitor <button class="refresh" onclick="loadDisplays()">refresh</button></h2>
+  <div class="sub">Picks which connected monitor shows the fullscreen timer (on the Windows PC). Only matters there — your phone/tablet isn't affected.</div>
+  <div id="monitorsList"></div>
+</section>
+
+<section>
+  <h2>Display appearance</h2>
+  <div class="sub">Changes the look of the fullscreen timer on the second monitor, live, for everyone.</div>
+  <div style="margin-bottom:10px;">
+    <div class="field-label">Clock font</div>
+    <select id="fontSelect"></select>
+  </div>
+  <div class="row" style="margin-bottom:10px; align-items:center;">
+    <div>
+      <div class="field-label">Idle-screen background colour</div>
+      <input type="color" id="idleBgInput" value="#000000">
+    </div>
+  </div>
+  <div style="margin-bottom:10px;">
+    <div class="field-label">Clock text colour</div>
+    <div class="row" style="align-items:center;">
+      <input type="color" id="clockColorInput" value="#ffffff">
+      <button class="btn-adjust" onclick="setClockColorPreset('#ffffff')">White</button>
+      <button class="btn-adjust" onclick="setClockColorPreset('#39ff14')">Bright green</button>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn-save" onclick="saveDisplaySettings()">Apply</button>
+  </div>
+  <div class="sub" id="saveStatus"></div>
+</section>
+
+<section>
+  <h2>Meeting log <button class="refresh" onclick="loadLog()">refresh</button></h2>
+  <div class="sub">Every talk/item that's been started and stopped gets its real timing recorded here, kept by date - so stopping one and starting the next never loses the one before it.</div>
+  <div class="row" style="margin-bottom:10px;">
+    <input type="date" id="logDateInput" onchange="loadLog()">
+    <select id="logDateSelect" onchange="document.getElementById('logDateInput').value = this.value; loadLog();" style="max-width:160px;"></select>
+  </div>
+  <div id="logSummary" class="sub"></div>
+  <div id="logList"></div>
+</section>
+</div>
+
+<script>
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return res.json();
+}
+
+async function loadDisplays() {
+  const list = document.getElementById('monitorsList');
+  list.innerHTML = '<div class="sub">Loading monitors&hellip;</div>';
+  try {
+    const data = await api('/api/displays');
+    if (!data.displays || !data.displays.length) {
+      list.innerHTML = '<div class="sub">No monitor info available (the display picker only works when this is opened from the app running on the PC itself, not a remote copy).</div>';
+      return;
+    }
+    list.innerHTML = data.displays.map(d => `
+      <div class="monitor ${d.id === data.selectedId ? 'selected' : ''}">
+        <div class="meta">
+          <div class="label">${d.label}</div>
+        </div>
+        <button class="btn-select" ${d.id === data.selectedId ? 'disabled' : ''} onclick="selectDisplay(${d.id})">
+          ${d.id === data.selectedId ? 'In use' : 'Use this monitor'}
+        </button>
+      </div>
+    `).join('');
+  } catch (err) {
+    list.innerHTML = '<div class="sub">Could not load monitor list: ' + err.message + '</div>';
+  }
+}
+
+function selectDisplay(displayId) {
+  api('/api/displays/select', { displayId }).then(loadDisplays);
+}
+
+async function loadDisplaySettings() {
+  const data = await api('/api/display-settings');
+  const select = document.getElementById('fontSelect');
+  select.innerHTML = data.fontOptions.map(f =>
+    `<option value="${f.id}" ${f.id === data.settings.fontId ? 'selected' : ''}>${f.label}</option>`
+  ).join('');
+  document.getElementById('idleBgInput').value = data.settings.idleBackground || '#000000';
+  document.getElementById('clockColorInput').value = data.settings.clockTextColor || '#ffffff';
+}
+
+function setClockColorPreset(hex) {
+  document.getElementById('clockColorInput').value = hex;
+  saveDisplaySettings();
+}
+
+function saveDisplaySettings() {
+  const fontId = document.getElementById('fontSelect').value;
+  const idleBackground = document.getElementById('idleBgInput').value;
+  const clockTextColor = document.getElementById('clockColorInput').value;
+  document.getElementById('saveStatus').textContent = 'Saving...';
+  api('/api/display-settings', { fontId, idleBackground, clockTextColor }).then(() => {
+    document.getElementById('saveStatus').textContent = 'Applied.';
+    setTimeout(() => { document.getElementById('saveStatus').textContent = ''; }, 2000);
+  });
+}
+
+async function loadNetwork() {
+  const list = document.getElementById('networkList');
+  list.innerHTML = '<div class="sub">Checking&hellip;</div>';
+  try {
+    const data = await api('/api/network');
+    if (!data.ips || !data.ips.length) {
+      list.innerHTML = '<div class="sub">No network address found - is this PC connected to Wi-Fi/Ethernet?</div>';
+      return;
+    }
+    const rows = data.ips.map(ip => {
+      const url = `http://${ip}:${data.port}/control.html`;
+      return `
+        <div class="monitor">
+          <div class="meta">
+            <div class="label">${url}</div>
+          </div>
+          <button class="btn-select" onclick="navigator.clipboard && navigator.clipboard.writeText('${url}')">Copy</button>
+        </div>
+      `;
+    });
+    if (data.hostname) {
+      const hostUrl = `http://${data.hostname}.local:${data.port}/control.html`;
+      rows.push(`
+        <div class="monitor">
+          <div class="meta">
+            <div class="label">${hostUrl}</div>
+            <div class="sub">PC name: ${data.hostname} &mdash; usually works even if the IP changes, as long as your router/Wi-Fi supports it. Try this first; fall back to the address(es) above if a phone can't reach it.</div>
+          </div>
+          <button class="btn-select" onclick="navigator.clipboard && navigator.clipboard.writeText('${hostUrl}')">Copy</button>
+        </div>
+      `);
+    }
+    list.innerHTML = rows.join('');
+  } catch (err) {
+    list.innerHTML = '<div class="sub">Could not check network address: ' + err.message + '</div>';
+  }
+}
+
+function fmtClock(secs) {
+  const s = Math.max(0, Math.round(secs));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function fmtTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+async function loadLogDates() {
+  const sel = document.getElementById('logDateSelect');
+  try {
+    const data = await api('/api/log/dates');
+    const dates = data.dates || [];
+    sel.innerHTML = '<option value="">Logged dates&hellip;</option>' +
+      dates.map(d => `<option value="${d}">${d}</option>`).join('');
+  } catch { /* non-essential - just skip the quick-jump list */ }
+}
+
+async function loadLog() {
+  const dateInput = document.getElementById('logDateInput');
+  if (!dateInput.value) {
+    const now = new Date();
+    dateInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+  const list = document.getElementById('logList');
+  const summary = document.getElementById('logSummary');
+  list.innerHTML = '<div class="sub">Loading&hellip;</div>';
+  summary.textContent = '';
+  try {
+    const data = await api(`/api/log?date=${dateInput.value}`);
+    const entries = data.entries || [];
+    if (!entries.length) {
+      list.innerHTML = '<div class="sub">No timed segments logged for this date yet.</div>';
+      return;
+    }
+    const totalActual = entries.reduce((sum, e) => sum + e.actualSeconds, 0);
+    const totalAllotted = entries.reduce((sum, e) => sum + (e.targetSeconds || 0), 0);
+    const totalDiff = totalActual - totalAllotted;
+    const diffWord = totalDiff > 0 ? `${fmtClock(totalDiff)} over` : totalDiff < 0 ? `${fmtClock(-totalDiff)} under` : 'on time';
+    summary.innerHTML = `<strong style="color:#eee;">Accrued time:</strong> ${fmtClock(totalActual)} actual across ${entries.length} segment${entries.length === 1 ? '' : 's'}` +
+      (totalAllotted > 0 ? ` &mdash; ${fmtClock(totalAllotted)} allotted (${diffWord})` : '');
+    list.innerHTML = entries.map(e => {
+      const diff = e.actualSeconds - e.targetSeconds;
+      let diffHtml = '';
+      if (e.targetSeconds > 0) {
+        diffHtml = diff > 0
+          ? `<span class="over">+${fmtClock(diff)} over</span>`
+          : diff < 0
+            ? `<span class="under">${fmtClock(-diff)} under</span>`
+            : 'on time';
+      }
+      const modeTag = e.meetingMode ? `<span class="tag">${e.meetingMode}</span>` : '';
+      return `
+        <div class="log-entry">
+          <div class="top">
+            <div class="title">${e.title || '(untitled)'}${modeTag}</div>
+            <div class="time">${fmtTime(e.startedAt)}&ndash;${fmtTime(e.stoppedAt)}</div>
+          </div>
+          <div class="nums">
+            ${fmtClock(e.actualSeconds)} actual${e.targetSeconds > 0 ? ` / ${fmtClock(e.targetSeconds)} allotted &mdash; ${diffHtml}` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    list.innerHTML = '<div class="sub">Could not load log: ' + err.message + '</div>';
+  }
+}
+
+loadNetwork();
+loadDisplays();
+loadDisplaySettings();
+loadLogDates();
+loadLog();
+</script>
+</body>
+</html>

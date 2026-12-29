@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>KH Timer 1.1 Control</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; padding-bottom: 100px;
+    /* On newer Android/Chrome, a standalone/home-screen page can draw
+       right under the status bar (notch, clock, battery icons) instead
+       of the browser automatically leaving room for it. These add the
+       extra inset on top of the plain 16px fallback above - a browser
+       that doesn't understand env() just ignores them and keeps 16px. */
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-left: calc(16px + env(safe-area-inset-left));
+    padding-right: calc(16px + env(safe-area-inset-right));
+    font-family: -apple-system, 'Segoe UI', Arial, sans-serif;
+    background: #111; color: #eee;
+  }
+  /* On a PC/laptop browser this page is otherwise stretched edge-to-edge
+     and hard to read — keep it phone-width and centered on wide screens. */
+  #page { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: #999; font-size: 0.85rem; margin-bottom: 16px; }
+  section { margin-bottom: 24px; }
+  h2 { font-size: 1rem; color: #bbb; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  /* Title always gets its own full-width row, so it never fights the
+     Start/Stop/arrow buttons for space and wrap onto two lines. */
+  .talk {
+    background: #1c1c1c; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+  }
+  .talk.active { outline: 2px solid #4caf50; }
+  .talk .label {
+    font-weight: 600; margin-bottom: 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* Public Talk / Watchtower Study title override - looks like the plain
+     label until tapped, so it's clear it's editable without being loud. */
+  .talk .title-input {
+    display: block; width: 100%; margin-bottom: 8px; padding: 2px 0 4px;
+    background: transparent; border: none; border-bottom: 1px dashed #444;
+    color: #fff; font-weight: 600; font-size: 1rem; font-family: inherit;
+  }
+  .talk .title-input:focus { outline: none; border-bottom-color: #4caf50; }
+  .talk .title-input::placeholder { color: #ccc; font-weight: 600; opacity: 1; }
+  .talk .bottom-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .talk .mins-group { display: flex; align-items: center; gap: 6px; }
+  .talk .mins { color: #999; font-size: 0.85rem; }
+  .section-head {
+    display: flex; align-items: center; gap: 10px;
+    color: #fff; font-size: 0.95rem; font-weight: 700; letter-spacing: 0.02em;
+    text-transform: uppercase; margin: 18px 0 8px; padding: 10px 14px;
+    border-radius: 6px; cursor: pointer; user-select: none;
+  }
+  .section-head:first-child { margin-top: 0; }
+  .section-head .icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; font-size: 1rem; flex-shrink: 0;
+  }
+  /* Click a section header to fold/unfold it - the chevron shows which way:
+     pointing down when open, rotated to point sideways when folded. */
+  .section-head .chevron {
+    margin-left: auto; font-size: 0.8rem; transition: transform 0.15s ease;
+    flex-shrink: 0;
+  }
+  .section-head.collapsed .chevron { transform: rotate(-90deg); }
+  /* Same three colours/icons the official meeting workbook uses for these
+     sections, so the app matches the printed schedule at a glance. */
+  .section-head.treasures { background: #1a7a7a; }
+  .section-head.ministry  { background: #c6901f; }
+  .section-head.living    { background: #8b2e2e; }
+  /* Weekend meeting has no official workbook colours for these - just two
+     clearly distinct headers so Public Talk and the Watchtower Study read
+     as separate sections, same as the midweek ones. */
+  .section-head.public-talk      { background: #2a5d8f; }
+  .section-head.watchtower-study { background: #5c3d8f; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem;
+    font-weight: 600; cursor: pointer; color: #fff;
+  }
+  .btn-start { background: #2e7d32; }
+  .btn-stop  { background: #b71c1c; }
+  .btn-pause { background: #37474f; }
+  .btn-adjust{ background: #455a64; padding: 10px 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=number], input[type=text] {
+    background: #1c1c1c; color: #eee; border: 1px solid #333; border-radius: 8px;
+    padding: 10px; font-size: 1rem; width: 100%;
+  }
+  .statusbar {
+    position: fixed; bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 100%; max-width: 520px;
+    background: #000; border-top: 1px solid #333;
+    padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .monitor {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #1c1c1c; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+  }
+  .monitor.selected { outline: 2px solid #4caf50; }
+  .btn-select { background: #2e7d32; }
+  .btn-select[disabled] { background: #333; cursor: default; }
+  .statusbar .big { font-size: 1.6rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .statusbar.normal .big { color: #8bc34a; }
+  .statusbar.amber  .big { color: #ffc107; }
+  .statusbar.red    .big { color: #f44336; }
+  .refresh { background: none; color: #4caf50; text-decoration: underline; padding: 4px; }
+  .clear-timings { background: none; color: #999; text-decoration: underline; padding: 4px; font-size: 0.85rem; }
+  select {
+    background: #1c1c1c; color: #eee; border: 1px solid #333; border-radius: 8px;
+    padding: 10px; font-size: 1rem; width: 100%;
+  }
+  input[type=color] {
+    width: 48px; height: 38px; padding: 2px; border: 1px solid #333; border-radius: 8px;
+    background: #1c1c1c; cursor: pointer;
+  }
+  .btn-save { background: #2e7d32; }
+  .btn-adjust.mode-active { background: #2e7d32; }
+  .btn-arrow {
+    background: #455a64; width: 34px; height: 34px; padding: 0;
+    font-size: 1.1rem; line-height: 1; border-radius: 6px;
+  }
+  .field-label { font-size: 0.85rem; color: #999; margin-bottom: 4px; }
+  .btn-small { padding: 8px 10px; font-size: 0.85rem; }
+  .talk .actions { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; flex-shrink: 0; }
+  /* The active item's own live running time, same colours as the big
+     display screen (green/amber/red), so it reads as the same signal. */
+  .live-time {
+    font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1rem;
+    text-align: center;
+  }
+  /* A small caption above the number - "Remaining"/"Elapsed" while it's
+     running, "Actual" once it's been stopped - so the number itself is
+     never ambiguous at a glance. */
+  .live-time-label {
+    font-size: 0.6rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.03em; color: #999; line-height: 1; margin-bottom: 2px;
+  }
+  .live-time-value { line-height: 1.1; }
+  .live-time.normal { color: #8bc34a; }
+  .live-time.amber  { color: #ffc107; }
+  .live-time.red    { color: #f44336; }
+  /* A talk's retained actual-time readout after it's been stopped: coloured
+     by whether it ran under its allotted time (green), over (red), or
+     exactly on it (neutral grey) - same idea as the reference timer app's
+     +/- badge next to each item. */
+  .live-time.under  { color: #8bc34a; }
+  .live-time.over   { color: #f44336; }
+  .live-time.ontime { color: #999; }
+  .live-time .diff  { font-size: 0.82em; font-weight: 700; opacity: 0.9; margin-left: 2px; }
+</style>
+</head>
+<body>
+<div id="page">
+<h1>Meeting Timer Control</h1>
+<div class="sub">Works from any phone, tablet or PC browser on the same network.
+  &middot; <a href="admin.html" style="color:#4caf50;">Admin settings (display &amp; font)</a>
+</div>
+<div class="sub" id="weekLabel">Loading schedule&hellip;</div>
+
+<section>
+  <h2>Meeting</h2>
+  <div class="row" style="margin-bottom:8px;">
+    <button id="modeMidweekBtn" class="btn-adjust" onclick="setMeetingMode('midweek')">Midweek meeting</button>
+    <button id="modeWeekendBtn" class="btn-adjust" onclick="setMeetingMode('weekend')">Weekend meeting</button>
+  </div>
+  <div class="sub" id="modeSub"></div>
+</section>
+
+<section>
+  <h2 id="talksHeading">This week's talks <button class="refresh" onclick="refreshSchedule()">refresh</button></h2>
+  <div style="margin:-6px 0 10px;">
+    <button class="clear-timings" onclick="clearTimings()">Clear timings (new meeting)</button>
+  </div>
+  <div id="talksList"></div>
+</section>
+
+<section>
+  <h2>Manual timing</h2>
+  <div class="row" style="margin-bottom:8px;">
+    <button id="manualTypeCountupBtn" class="btn-adjust" onclick="setManualType('countup')">Count up</button>
+    <button id="manualTypeCountdownBtn" class="btn-adjust" onclick="setManualType('countdown')">Countdown</button>
+  </div>
+  <div class="row" style="margin-bottom:8px;">
+    <input type="text" id="manualTitle" placeholder="Title (optional)">
+  </div>
+  <div class="row" style="margin-bottom:8px;">
+    <input type="number" id="manualTarget" placeholder="Allotted minutes (optional)" min="0">
+  </div>
+  <div class="row" id="manualStartRow">
+    <button class="btn-start" id="manualStartBtn" onclick="startManual(this)">Start count-up</button>
+  </div>
+  <div class="row" id="manualActiveControls" style="display:none;"></div>
+</section>
+
+<section>
+  <h2>Adjust current timer</h2>
+  <div class="row">
+    <button class="btn-adjust" onclick="adjust(-60)">-1 min</button>
+    <button class="btn-adjust" onclick="adjust(-10)">-10 s</button>
+    <button class="btn-adjust" onclick="adjust(10)">+10 s</button>
+    <button class="btn-adjust" onclick="adjust(60)">+1 min</button>
+  </div>
+</section>
+</div>
+
+<div class="statusbar idle" id="statusbar" style="display:none;">
+  <div>
+    <div id="statusTitle">Idle</div>
+  </div>
+  <div style="text-align:right;">
+    <div class="live-time-label" id="statusClockLabel" style="margin-bottom:0;"></div>
+    <div class="big" id="statusClock">--:--</div>
+  </div>
+</div>
+
+<script>
+let talks = [];
+let currentState = { mode: 'idle', isRunning: false };
+// talkId -> { actualSeconds, targetSeconds } from today's log. Lets a talk's
+// row keep showing how long it actually took (and whether it ran over or
+// under) for the rest of the session, even well after it's been stopped -
+// handy for showing a student their time afterwards. Only covers scheduled
+// items (talkId); a manual timing has no row of its own to show it on.
+let talkLog = {};
+
+// Which sections (Treasures/Ministry/Living, or Public Talk/Watchtower Study
+// on the weekend tab) are currently folded. Remembered across a page reload
+// via localStorage, best-effort - if storage isn't available for some
+// reason, it just falls back to "everything expanded" each time.
+let collapsedSections = new Set();
+try {
+  collapsedSections = new Set(JSON.parse(localStorage.getItem('collapsedSections') || '[]'));
+} catch { /* fine - just start with everything expanded */ }
+
+function toggleSection(section) {
+  if (collapsedSections.has(section)) collapsedSections.delete(section);
+  else collapsedSections.add(section);
+  try { localStorage.setItem('collapsedSections', JSON.stringify([...collapsedSections])); } catch { /* non-essential */ }
+  renderTalks();
+}
+
+async function refreshTalkLog() {
+  try {
+    // /api/log/session, not /api/log - this is just the retained-time
+    // display on this page, scoped to since the last "Clear timings". The
+    // permanent record on the admin page's Meeting log is untouched by that.
+    const data = await api('/api/log/session');
+    const map = {};
+    for (const entry of (data.entries || [])) {
+      if (entry.talkId) map[entry.talkId] = { actualSeconds: entry.actualSeconds, targetSeconds: entry.targetSeconds || 0 };
+    }
+    talkLog = map;
+  } catch { /* keep whatever was last loaded */ }
+}
+
+async function clearTimings() {
+  if (!confirm('Clear the retained timings shown on this page, ready for a new meeting?\n\n(This only clears this display - the saved meeting log on the admin page is not affected.)')) {
+    return;
+  }
+  try {
+    await api('/api/log/session/clear', {});
+  } catch { /* fall through and clear locally anyway */ }
+  talkLog = {};
+  renderTalks();
+}
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return res.json();
+}
+
+// Give instant feedback the tap registered (so it doesn't feel unresponsive
+// over a slower phone wifi connection) instead of waiting for the server's
+// broadcast to come back and redraw the list. The button is about to be
+// replaced anyway once the real state update arrives and renderTalks() runs,
+// so this is just a holding state - with a safety timeout in case the
+// request never completes (lost connection, etc.) so it can't get stuck.
+function markBusy(btn, busyLabel) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.dataset.originalLabel = btn.textContent;
+  btn.textContent = busyLabel;
+  btn.style.opacity = '0.6';
+  setTimeout(() => {
+    if (btn.isConnected && btn.disabled) {
+      btn.disabled = false;
+      btn.style.opacity = '';
+      if (btn.dataset.originalLabel) btn.textContent = btn.dataset.originalLabel;
+    }
+  }, 5000);
+}
+
+function fmt(totalSeconds) {
+  const neg = totalSeconds < 0;
+  const s = Math.abs(Math.round(totalSeconds));
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return (neg ? '-' : '') + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+}
+
+function liveTimeText(state) {
+  return fmt(state.mode === 'countdown' ? state.remainingSeconds : state.elapsedSeconds);
+}
+
+function renderTalks() {
+  const list = document.getElementById('talksList');
+  if (!talks.length) {
+    list.innerHTML = '<div class="sub">No talks found for this week.</div>';
+    return;
+  }
+  // The midweek meeting is always printed in these three sections; CBS
+  // counts as "Living as Christians" (same grouping OnlyT itself uses).
+  // Weekend-mode talks get their own two sections so Public Talk and the
+  // Watchtower Study read as clearly separate, same as the midweek ones.
+  const SECTION_TITLES = {
+    treasures: "Treasures From God's Word",
+    ministry: 'Apply Yourself To The Field Ministry',
+    living: 'Living As Christians',
+    'public-talk': 'Public Talk',
+    'watchtower-study': 'Watchtower Study'
+  };
+  const SECTION_ICONS = {
+    treasures: '&#128142;', ministry: '&#127806;', living: '&#128017;', // 💎 🌾 🐑
+    'public-talk': '&#127908;', 'watchtower-study': '&#128214;'         // 🎤 📖
+  };
+
+  let lastSection = null;
+  const cards = talks.map(t => {
+    const isCbs = t.talkType === 4000; // Congregation Bible Study - persisted default, often cut back
+    const isWeekendItem = !!t.itemKey; // Public Talk / Watchtower Study - persisted default, length + title adjustable
+    const isFixedNoArrows = t.adjustable === false; // genuinely fixed, no override of any kind
+    const isActive = currentState.mode !== 'idle' && currentState.talkId === t.id;
+    // A folded section hides its items, except one that's actually running -
+    // folding its section should never hide the Pause/Stop buttons for a
+    // talk currently in progress.
+    const sectionFolded = t.section && collapsedSections.has(t.section) && !isActive;
+
+    // Once a talk is running, nudging its "scheduled" minutes no longer means
+    // anything (use the Adjust-current-timer section instead), so the arrows
+    // just disappear down to plain text - this also frees up room so the
+    // Pause/Stop buttons never wrap onto their own line.
+    let minsHtml;
+    if (isFixedNoArrows || isActive) {
+      minsHtml = `<div class="mins">${t.minutes} min</div>`;
+    } else {
+      const minusCall = isCbs ? "adjustCbsMinutes(-1)"
+        : isWeekendItem ? `adjustWeekendMinutes('${t.itemKey}', -1)`
+        : `adjustTalkMinutes('${t.id}', -1)`;
+      const plusCall = isCbs ? "adjustCbsMinutes(1)"
+        : isWeekendItem ? `adjustWeekendMinutes('${t.itemKey}', 1)`
+        : `adjustTalkMinutes('${t.id}', 1)`;
+      minsHtml = `<div class="mins-group">
+           <button class="btn-arrow" onclick="${minusCall}">&minus;</button>
+           <div class="mins" style="min-width:44px; text-align:center;">${t.minutes} min</div>
+           <button class="btn-arrow" onclick="${plusCall}">&plus;</button>
+         </div>`;
+    }
+
+    const actionsHtml = isActive
+      ? `<div class="actions">
+           <button class="btn-pause btn-small" onclick="pauseResume(this)">${currentState.isRunning ? 'Pause' : 'Resume'}</button>
+           <button class="btn-stop btn-small" onclick="stopTimer(this)">Stop</button>
+         </div>`
+      : `<button class="btn-start" onclick="startTalk(this, '${t.id}', '${t.label.replace(/'/g,"\\'")}', ${t.minutes})">Start</button>`;
+
+    // The live running time itself, so whoever's on the phone can see it
+    // without looking at the display screen. Updated every tick directly by
+    // id (see renderStatus) rather than by a full re-render, so it doesn't
+    // interrupt a Pause/Stop button's "busy" grey-out mid-tick.
+    // Once stopped, keep showing that talk's actual time and how far over
+    // or under it ran for the rest of the session (from today's log),
+    // instead of it just disappearing - useful for telling a student
+    // afterwards how long their part ran.
+    const loggedActual = talkLog[t.id];
+    let liveTimeHtml;
+    if (isActive) {
+      // "Remaining" while it's counting down to zero; "Elapsed" for a
+      // manually-run count-up - the two modes read the number differently,
+      // so it needs saying which one this is.
+      const liveLabel = currentState.mode === 'countdown' ? 'Remaining' : 'Elapsed';
+      liveTimeHtml = `<div class="live-time ${currentState.colour || 'normal'}" id="liveTime">
+          <div class="live-time-label">${liveLabel}</div>
+          <div class="live-time-value" id="liveTimeValue">${liveTimeText(currentState)}</div>
+        </div>`;
+    } else if (loggedActual) {
+      const diff = loggedActual.actualSeconds - loggedActual.targetSeconds;
+      const diffClass = diff > 0 ? 'over' : diff < 0 ? 'under' : 'ontime';
+      const diffText = diff === 0 ? 'on time' : `${diff > 0 ? '+' : '\u2212'}${fmt(Math.abs(diff))} ${diff > 0 ? 'over' : 'under'}`;
+      liveTimeHtml = `<div class="live-time ${diffClass}">
+          <div class="live-time-label">Actual</div>
+          <div class="live-time-value">${fmt(loggedActual.actualSeconds)} <span class="diff">${diffText}</span></div>
+        </div>`;
+    } else {
+      liveTimeHtml = '';
+    }
+
+    let headerHtml = '';
+    if (t.section && t.section !== lastSection && SECTION_TITLES[t.section]) {
+      const foldedCls = collapsedSections.has(t.section) ? 'collapsed' : '';
+      headerHtml = `<div class="section-head ${t.section} ${foldedCls}" onclick="toggleSection('${t.section}')">
+          <span class="icon">${SECTION_ICONS[t.section] || ''}</span>${SECTION_TITLES[t.section]}
+          <span class="chevron">&#9660;</span>
+        </div>`;
+    }
+    lastSection = t.section || lastSection;
+
+    // Folded: just the header (already built above) - skip the talk card
+    // itself for every item in this section except the one actually running.
+    if (sectionFolded) {
+      return headerHtml;
+    }
+
+    // Public Talk / Watchtower Study: an editable title, defaulting back to
+    // the plain "Public Talk" / "Watchtower Study" preset whenever it's left
+    // blank (the preset itself is never changed, only overridden per-week).
+    const labelHtml = t.editableTitle
+      ? `<input type="text" class="title-input" value="${(t.customTitle || '').replace(/"/g,'&quot;')}"
+           placeholder="${t.defaultLabel}"
+           onblur="saveWeekendTitle('${t.itemKey}', this.value)"
+           onkeydown="if(event.key==='Enter') this.blur()">`
+      : `<div class="label">${t.label}${t.isStudentTalk ? ' (student)' : ''}${isFixedNoArrows ? ' <span class="sub" style="display:inline;">(fixed)</span>' : ''}</div>`;
+
+    return `
+    ${headerHtml}
+    <div class="talk ${isActive ? 'active' : ''}">
+      ${labelHtml}
+      <div class="bottom-row">
+        ${minsHtml}
+        ${liveTimeHtml}
+        ${actionsHtml}
+      </div>
+    </div>
+  `;
+  });
+  list.innerHTML = cards.join('');
+}
+
+function adjustCbsMinutes(deltaMinutes) {
+  api('/api/meeting-mode/cbs-minutes', { deltaMinutes }).then(loadSchedule);
+}
+
+// Public Talk / Watchtower Study - persisted length, same pattern as CBS.
+function adjustWeekendMinutes(itemKey, deltaMinutes) {
+  api('/api/meeting-mode/weekend-item', { item: itemKey, deltaMinutes }).then(loadSchedule);
+}
+
+// Public Talk / Watchtower Study - persisted title override. Saved on blur
+// (not every keystroke) so it's not hammering the server while typing.
+// Sending '' clears the override and falls back to the plain preset label.
+function saveWeekendTitle(itemKey, title) {
+  api('/api/meeting-mode/weekend-item', { item: itemKey, title }).then(loadSchedule);
+}
+
+// Ad hoc, this-session-only nudge for a feed-sourced item's minutes (Ministry
+// items, Living part) - unlike Congregation Bible Study this isn't persisted
+// server-side, it's just a quick on-the-day adjustment before you hit Start.
+function adjustTalkMinutes(id, deltaMinutes) {
+  const t = talks.find(x => x.id === id);
+  if (!t) return;
+  t.minutes = Math.max(1, Math.min(60, t.minutes + deltaMinutes));
+  renderTalks();
+}
+
+let manualType = 'countup';
+let lastAppliedManualMode = null; // tracks the meeting mode we last set manual-timing defaults for
+
+async function loadMeetingMode() {
+  const data = await api('/api/meeting-mode');
+  applyMeetingModeUI(data);
+}
+
+function applyMeetingModeUI(data) {
+  document.getElementById('modeMidweekBtn').classList.toggle('mode-active', data.mode === 'midweek');
+  document.getElementById('modeWeekendBtn').classList.toggle('mode-active', data.mode === 'weekend');
+  document.getElementById('talksHeading').childNodes[0].textContent =
+    (data.mode === 'weekend' ? "This week's weekend meeting " : "This week's talks ");
+  document.getElementById('modeSub').textContent = data.manual
+    ? 'Manually set - will not auto-switch. '
+    : ('Following the day automatically (today = ' + data.defaultMode + ' meeting). ');
+
+  // Only reset the manual-timing fields on an actual mode change, not on
+  // every schedule broadcast (e.g. a Congregation Bible Study minute tweak
+  // also re-fires this) - otherwise it'd wipe out whatever someone's mid-typing.
+  if (data.mode !== lastAppliedManualMode) {
+    applyManualDefaults(data.mode);
+    lastAppliedManualMode = data.mode;
+  }
+}
+
+function applyManualDefaults(mode) {
+  if (mode === 'weekend') {
+    document.getElementById('manualTitle').value = 'Watchtower Study';
+    document.getElementById('manualTarget').value = '60';
+  } else {
+    document.getElementById('manualTitle').value = '';
+    document.getElementById('manualTarget').value = '';
+  }
+  setManualType('countup');
+}
+
+function setManualType(type) {
+  manualType = type;
+  document.getElementById('manualTypeCountupBtn').classList.toggle('mode-active', type === 'countup');
+  document.getElementById('manualTypeCountdownBtn').classList.toggle('mode-active', type === 'countdown');
+  document.getElementById('manualStartBtn').textContent = type === 'countdown' ? 'Start countdown' : 'Start count-up';
+}
+
+function setMeetingMode(mode) {
+  document.getElementById('modeSub').textContent = 'Switching...';
+  api('/api/meeting-mode', { mode }).then((data) => {
+    applyMeetingModeUI(data);
+    loadSchedule();
+  });
+}
+
+async function loadSchedule() {
+  const data = await api('/api/schedule');
+  if (data.error) {
+    document.getElementById('weekLabel').textContent = 'Could not load schedule: ' + data.error;
+    return;
+  }
+  talks = data.talks || [];
+  document.getElementById('weekLabel').textContent = 'Week of ' + data.monday;
+  renderTalks();
+}
+
+async function refreshSchedule() {
+  document.getElementById('weekLabel').textContent = 'Refreshing...';
+  await api('/api/schedule/refresh', {});
+  loadSchedule();
+}
+
+function startTalk(btn, id, label, minutes) {
+  markBusy(btn, 'Starting…');
+  api('/api/timer/start', { talkId: id, title: label, targetSeconds: minutes * 60 });
+}
+
+function startManual(btn) {
+  markBusy(btn, 'Starting…');
+  const title = document.getElementById('manualTitle').value;
+  const mins = parseFloat(document.getElementById('manualTarget').value || '0');
+  const targetSeconds = Math.round(mins * 60);
+  if (manualType === 'countdown') {
+    // a real countdown - stops counting down at zero and goes over-time/red,
+    // unlike count-up which never stops on its own
+    api('/api/timer/start', { talkId: null, title, targetSeconds });
+  } else {
+    api('/api/timer/manual/start', { title, targetSeconds });
+  }
+}
+
+function adjust(deltaSeconds) {
+  api('/api/timer/adjust', { deltaSeconds });
+}
+
+function stopTimer(btn) {
+  markBusy(btn, 'Stopping…');
+  api('/api/timer/stop', {});
+}
+function pauseResume(btn) {
+  if (currentState.isRunning) {
+    markBusy(btn, 'Pausing…');
+    api('/api/timer/pause', {});
+  } else {
+    markBusy(btn, 'Resuming…');
+    api('/api/timer/resume', {});
+  }
+}
+
+let lastTalksRenderKey = null;
+
+function renderStatus(state) {
+  currentState = state;
+  const bar = document.getElementById('statusbar');
+  const isIdle = state.mode === 'idle';
+  // The old Idle/Pause/Stop bar is redundant now that each item has its own
+  // Start/Pause/Stop - just keep a small "what's running now" reminder,
+  // visible only while something actually is, with no buttons on it.
+  bar.style.display = isIdle ? 'none' : 'flex';
+  bar.className = 'statusbar ' + (isIdle ? 'idle' : state.colour);
+  document.getElementById('statusTitle').textContent = state.title;
+  document.getElementById('statusClock').textContent = liveTimeText(state);
+  document.getElementById('statusClockLabel').textContent = state.mode === 'countdown' ? 'Remaining' : 'Elapsed';
+
+  // Update the live time shown on the active talk's own row directly (not
+  // via a full renderTalks() rebuild - see below) so it ticks every second
+  // without disturbing a Pause/Stop button's busy state. Only the number
+  // itself (#liveTimeValue) is touched - the "Remaining"/"Elapsed" label
+  // above it never changes mid-run, so it's left alone.
+  if (!isIdle) {
+    const liveTimeEl = document.getElementById('liveTime');
+    const liveTimeValueEl = document.getElementById('liveTimeValue');
+    if (liveTimeValueEl) liveTimeValueEl.textContent = liveTimeText(state);
+    if (liveTimeEl) liveTimeEl.className = `live-time ${state.colour || 'normal'}`;
+  }
+
+  // A timerState broadcast arrives roughly once a second while something's
+  // running (just to keep the live clock ticking) - none of that affects
+  // what the talk list itself looks like, so only rebuild it when something
+  // that actually changes its appearance changes. Rebuilding on every tick
+  // was wiping out a Pause/Stop button's "busy" grey-out before anyone could
+  // see it, since it was being regenerated from scratch within a second.
+  const key = `${state.mode}|${state.talkId}|${state.isRunning}`;
+  if (key !== lastTalksRenderKey) {
+    lastTalksRenderKey = key;
+    // Something just started, stopped, or got replaced by the next item -
+    // that's exactly when a new entry may have landed in today's log (a
+    // segment just finished), so pick it up before redrawing the list.
+    refreshTalkLog().then(() => {
+      renderTalks();
+      renderManualControls();
+    });
+  }
+}
+
+// A manually-started timer (Manual timing section) has no talkId, so it
+// never matches a row in the schedule list and never gets that row's own
+// Pause/Stop buttons. Give it its own Pause/Resume + Stop here instead -
+// otherwise, once started, there is no way to stop it short of restarting
+// the app. Gated by the same key as renderTalks() so a tick doesn't wipe
+// out a button's busy/greyed state before it's even seen.
+function renderManualControls() {
+  const isManualActive = currentState.mode !== 'idle' && currentState.talkId == null;
+  document.getElementById('manualStartRow').style.display = isManualActive ? 'none' : 'flex';
+  const controls = document.getElementById('manualActiveControls');
+  controls.style.display = isManualActive ? 'flex' : 'none';
+  controls.innerHTML = isManualActive
+    ? `<button class="btn-pause btn-small" onclick="pauseResume(this)">${currentState.isRunning ? 'Pause' : 'Resume'}</button>
+       <button class="btn-stop btn-small" onclick="stopTimer(this)">Stop</button>`
+    : '';
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'timerState') renderStatus(msg.state);
+    if (msg.type === 'schedule') {
+      talks = msg.talks;
+      renderTalks();
+      loadMeetingMode();
+    }
+  };
+  ws.onclose = () => setTimeout(connect, 1500);
+  ws.onerror = () => ws.close();
+}
+
+loadMeetingMode();
+loadSchedule();
+refreshTalkLog().then(renderTalks);
+connect();
+
+if ('serviceWorker' in navigator) {
+  // Lets Chrome on Android treat this page as an installable app
+  // ("Add to Home screen" -> opens full-screen, no address bar).
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

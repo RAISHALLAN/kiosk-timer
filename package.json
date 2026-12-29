@@ -1,0 +1,37 @@
+{
+  "name": "kiosk-timer",
+  "version": "1.1.0",
+  "description": "Meeting timer: fetches weekly talk schedule, displays fullscreen countdown/count-up on a second monitor, controlled from phone browsers on the same network.",
+  "main": "main.js",
+  "author": "Raish",
+  "scripts": {
+    "start": "electron .",
+    "server-only": "node server/index.js",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.local.kiosktimer",
+    "productName": "KH Timer 1.1",
+    "artifactName": "${productName}.${ext}",
+    "asar": false,
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "server/**/*",
+      "public/**/*",
+      "package.json"
+    ]
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "node-fetch": "^2.7.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^32.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

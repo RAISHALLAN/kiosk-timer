@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>KH Timer 1.1 Display</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; color: #fff;
+    overflow: hidden;
+    user-select: none;
+  }
+  #wrap {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 100vw; height: 100vh;
+    transition: background-color 0.4s ease;
+    font-family: var(--clock-font-family, 'Segoe UI', Arial, sans-serif);
+  }
+  #wrap.normal { background-color: #0a2a12; }
+  #wrap.amber  { background-color: #5c2e00; }
+  #wrap.red    { background-color: #000000; }
+  #wrap.idle   { background-color: var(--idle-bg, #000000); }
+
+  /* Over time: stark black background, clock text flashing red/white so
+     it's unmistakable even glanced at from across the room. */
+  @keyframes flashRedWhite {
+    0%, 49.9% { color: #f44336; }
+    50%, 100% { color: #ffffff; }
+  }
+  #wrap.red #clock {
+    animation: flashRedWhite 1s steps(1, end) infinite;
+  }
+
+  /* Title sits near the top and "Allotted ..." near the bottom, each taken
+     out of the flex flow (position: absolute) so the clock in the middle
+     is the only thing centered — leaving it the full height to grow into. */
+  #title {
+    position: absolute;
+    top: 5vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 92vw;
+    font-size: 4vw;
+    opacity: 0.85;
+    text-align: center;
+  }
+  #clock, #idleClock {
+    font-weight: var(--clock-font-weight, 400);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--clock-color, #ffffff);
+  }
+  #sub {
+    position: absolute;
+    bottom: 5vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 92vw;
+    font-size: 2.2vw;
+    opacity: 0.7;
+    text-align: center;
+  }
+  #idleClock {
+    opacity: 0.95;
+  }
+  /* Seconds shown smaller and raised, like an exponent, so the hour:minute
+     reads as the main event - this is also what frees up the extra width
+     that lets the hour:minute itself scale up bigger than before. */
+  #idleClock .secs {
+    font-size: 0.42em;
+    vertical-align: top;
+    position: relative;
+    top: 0.1em;
+    margin-left: 0.1em;
+    opacity: 0.65;
+    color: var(--idle-secs-color, #c3b2e8);
+  }
+  /* Only shown while idle (nothing running) - a quiet way to read off the
+     PC's current address straight off the display screen itself, for a
+     machine that's awkward to walk over and plug a keyboard into. */
+  #ipLabel {
+    position: absolute;
+    bottom: 1.2vh;
+    right: 1.5vw;
+    max-width: 90vw;
+    font-size: 1.1vw;
+    opacity: 0.15;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div id="wrap" class="idle">
+  <div id="title"></div>
+  <div id="clock">--:--</div>
+  <div id="sub"></div>
+  <div id="idleClock" style="display:none"><span id="idleClockMain">--:--</span><span class="secs" id="idleClockSecs">--</span></div>
+  <div id="ipLabel"></div>
+</div>
+
+<script>
+function fmt(totalSeconds) {
+  const neg = totalSeconds < 0;
+  const s = Math.abs(totalSeconds);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return (neg ? '-' : '') + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+}
+
+const wrap = document.getElementById('wrap');
+const titleEl = document.getElementById('title');
+const clockEl = document.getElementById('clock');
+const subEl = document.getElementById('sub');
+const idleClock = document.getElementById('idleClock');
+const idleClockMain = document.getElementById('idleClockMain');
+const idleClockSecs = document.getElementById('idleClockSecs');
+const ipLabel = document.getElementById('ipLabel');
+const root = document.documentElement;
+
+// So the address can be read straight off this screen in a hurry (the PC
+// itself may be somewhere awkward to reach) - refreshed occasionally in
+// case the router hands out a new one.
+async function updateIpLabel() {
+  try {
+    const res = await fetch('/api/network');
+    const data = await res.json();
+    if (data.ips && data.ips.length) {
+      // The full address to type, not just ip:port - so someone glancing at
+      // the screen can read off the whole thing, "/control.html" included,
+      // without having to remember or guess the rest of it.
+      ipLabel.textContent = data.ips
+        .map(ip => `http://${ip}:${data.port}/control.html`)
+        .join('   ·   ');
+    }
+  } catch { /* leave whatever was last shown */ }
+}
+updateIpLabel();
+setInterval(updateIpLabel, 5 * 60 * 1000);
+
+// Scales an element's font-size (px) so its current text fills close to
+// the full screen WIDTH, with no vertical stretching/distortion — so it
+// stays big and legible whether it's showing "4:48:07" or "12:00:00"
+// (a fixed vw size clips the wider one off the edge of the screen).
+function fitToWidth(el, widthFraction = 0.94, heightFraction = 0.5) {
+  const maxWidth = window.innerWidth * widthFraction;
+  const maxHeight = window.innerHeight * heightFraction;
+  el.style.fontSize = '100px'; // baseline probe size
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0) return;
+  const scale = Math.min(maxWidth / rect.width, maxHeight / rect.height);
+  el.style.fontSize = Math.max(10, Math.floor(100 * scale)) + 'px';
+}
+
+function updateIdleClock() {
+  const now = new Date();
+  let h = now.getHours();
+  h = h % 12;
+  if (h === 0) h = 12;
+  const m = String(now.getMinutes()).padStart(2, '0');
+  const s = String(now.getSeconds()).padStart(2, '0');
+  idleClockMain.textContent = `${h}:${m}`;
+  idleClockSecs.textContent = s;
+  if (idleClock.style.display !== 'none') fitToWidth(idleClock, 0.94, 0.60);
+}
+window.addEventListener('resize', () => {
+  if (idleClock.style.display !== 'none') fitToWidth(idleClock, 0.94, 0.60);
+  if (clockEl.style.display !== 'none') fitToWidth(clockEl, 0.92, 0.7);
+});
+setInterval(updateIdleClock, 1000);
+updateIdleClock();
+
+function render(state) {
+  const isIdle = state.mode === 'idle';
+  wrap.className = isIdle ? 'idle' : state.colour;
+  idleClock.style.display = isIdle ? 'block' : 'none';
+  clockEl.style.display = isIdle ? 'none' : 'block';
+  titleEl.style.display = isIdle ? 'none' : 'block';
+  subEl.style.display = isIdle ? 'none' : 'block';
+  ipLabel.style.display = isIdle ? 'block' : 'none';
+
+  if (isIdle) { updateIdleClock(); return; }
+
+  titleEl.textContent = state.title;
+
+  if (state.mode === 'countdown') {
+    clockEl.textContent = fmt(state.remainingSeconds);
+    subEl.textContent = state.remainingSeconds <= 0
+      ? 'Over time'
+      : ('Allotted ' + fmt(state.targetSeconds));
+  } else {
+    clockEl.textContent = fmt(state.elapsedSeconds);
+    subEl.textContent = state.targetSeconds > 0
+      ? ('Allotted ' + fmt(state.targetSeconds))
+      : 'Manual count-up';
+  }
+  fitToWidth(clockEl, 0.92, 0.7);
+}
+
+function applyDisplaySettings(msg) {
+  if (msg.font) {
+    root.style.setProperty('--clock-font-family', msg.font.css);
+    root.style.setProperty('--clock-font-weight', msg.font.weight);
+  }
+  if (msg.settings && msg.settings.idleBackground) {
+    root.style.setProperty('--idle-bg', msg.settings.idleBackground);
+  }
+  if (msg.settings && msg.settings.clockTextColor) {
+    root.style.setProperty('--clock-color', msg.settings.clockTextColor);
+  }
+  // Font metrics changed — re-fit whichever clock is showing.
+  if (idleClock.style.display !== 'none') fitToWidth(idleClock, 0.94, 0.60);
+  if (clockEl.style.display !== 'none') fitToWidth(clockEl, 0.92, 0.7);
+}
+
+async function loadInitialDisplaySettings() {
+  try {
+    const res = await fetch('/api/display-settings');
+    const data = await res.json();
+    applyDisplaySettings(data);
+  } catch (err) {
+    console.error('Could not load display settings', err);
+  }
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'timerState') render(msg.state);
+    if (msg.type === 'displaySettings') applyDisplaySettings(msg);
+  };
+  ws.onclose = () => setTimeout(connect, 1500);
+  ws.onerror = () => ws.close();
+}
+loadInitialDisplaySettings();
+connect();
+</script>
+</body>
+</html>

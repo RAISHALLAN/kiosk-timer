@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>KH Timer 1.1 - Running</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px;
+    font-family: -apple-system, 'Segoe UI', Arial, sans-serif;
+    background: #111; color: #eee;
+  }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: #999; font-size: 0.85rem; margin-bottom: 16px; }
+  section { margin-bottom: 20px; }
+  h2 { font-size: 0.95rem; color: #bbb; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  .url-box {
+    background: #1c1c1c; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+    font-size: 1.05rem; word-break: break-all;
+  }
+  .page-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #1c1c1c; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px;
+  }
+  .page-row .name { font-weight: 600; }
+  .page-row .desc { color: #999; font-size: 0.82rem; }
+  button, a.btn {
+    border: none; border-radius: 8px; padding: 8px 14px; font-size: 0.9rem;
+    font-weight: 600; cursor: pointer; color: #fff; background: #2e7d32;
+    text-decoration: none; display: inline-block;
+  }
+  .refresh { background: none; color: #4caf50; text-decoration: underline; padding: 4px; border: none; cursor: pointer; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<h1>KH Timer 1.1 is running</h1>
+<div class="sub">This window is just for reference - closing it does not stop the app (it keeps running in the system tray).</div>
+
+<section>
+  <h2>On a phone or another PC, open <button class="refresh" onclick="loadNetwork()">refresh</button></h2>
+  <div id="networkList"><div class="sub">Checking&hellip;</div></div>
+  <div class="sub">If this address ever stops working (e.g. after the PC reboots or the router resets), reopen this window from the tray icon to see the current one.</div>
+</section>
+
+<section>
+  <h2>What each page is for</h2>
+  <div class="page-row">
+    <div>
+      <div class="name">Control page</div>
+      <div class="desc">Start/stop/pause timers, adjust minutes, switch midweek/weekend</div>
+    </div>
+    <a class="btn" href="control.html" target="_blank">Open</a>
+  </div>
+  <div class="page-row">
+    <div>
+      <div class="name">Admin page</div>
+      <div class="desc">Pick which monitor shows the timer, change font/colour, check network address</div>
+    </div>
+    <a class="btn" href="admin.html" target="_blank">Open</a>
+  </div>
+  <div class="page-row">
+    <div>
+      <div class="name">Display</div>
+      <div class="desc">The fullscreen timer itself - already showing on the second monitor, no need to open it here</div>
+    </div>
+  </div>
+</section>
+
+<script>
+async function loadNetwork() {
+  const list = document.getElementById('networkList');
+  list.innerHTML = '<div class="sub">Checking&hellip;</div>';
+  try {
+    const res = await fetch('/api/network');
+    const data = await res.json();
+    if (!data.ips || !data.ips.length) {
+      list.innerHTML = '<div class="sub">No network address found - is this PC connected to Wi-Fi/Ethernet?</div>';
+      return;
+    }
+    list.innerHTML = data.ips.map(ip => `<div class="url-box">http://${ip}:${data.port}/control.html</div>`).join('');
+  } catch (err) {
+    list.innerHTML = '<div class="sub">Could not check network address: ' + err.message + '</div>';
+  }
+}
+loadNetwork();
+</script>
+</body>
+</html>
