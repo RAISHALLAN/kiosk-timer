@@ -20,6 +20,19 @@ A meeting timer built to replace the remote-control part of OnlyT with:
 
 It runs persistently as one app on the Windows 11 PC.
 
+## New features
+
+- **Colour stages** for countdowns and count-ups with a set time. The numbers
+  go green, yellow, orange and dark red, in proportion to the time set (yellow
+  at most 5 minutes from the end, dark red at most 2), flash faster for the
+  last 20 seconds, then flash red/white when over time.
+- **Allotted time** on the display keeps the starting value when the running
+  timer is adjusted.
+- **Quick guide** under the Help menu, covering addresses, colours and setting
+  up a display on a PC or Fire TV Stick (also at `/guide.html`).
+- **About** box links to this GitHub page.
+- **`Build timer.cmd`**: double-click to build the Windows .exe.
+
 ## Running it
 
 You'll need [Node.js](https://nodejs.org) (LTS) installed on the Windows PC.

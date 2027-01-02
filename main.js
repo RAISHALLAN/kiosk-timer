@@ -1,4 +1,4 @@
-const { app, BrowserWindow, screen, Tray, Menu, nativeImage, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, screen, Tray, Menu, nativeImage, dialog, globalShortcut, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('./server/index');
@@ -190,14 +190,35 @@ function setupTray() {
 // not useful here, and doesn't say anything about this specific build or
 // who it's for. Replace it with a minimal menu whose Help > About shows the
 // version and which congregations this build is for.
+const GITHUB_URL = 'https://github.com/RAISHALLAN/kiosk-timer';
+
 function showAboutDialog() {
   dialog.showMessageBox({
     type: 'info',
     title: `About ${APP_NAME}`,
     message: APP_NAME,
-    detail: `Version ${app.getVersion()}\n${APP_TAGLINE}`,
-    buttons: ['OK']
+    detail: `Version ${app.getVersion()}\n${APP_TAGLINE}\n\nFor more information see the GitHub page:\n${GITHUB_URL}`,
+    buttons: ['OK', 'Open GitHub'],
+    defaultId: 0,
+    cancelId: 0
+  }).then(({ response }) => {
+    if (response === 1) shell.openExternal(GITHUB_URL);
   });
+}
+
+let guideWindow = null;
+
+function openGuideWindow() {
+  if (guideWindow) { guideWindow.show(); guideWindow.focus(); return; }
+  guideWindow = new BrowserWindow({
+    width: 760,
+    height: 720,
+    title: `${APP_NAME} - Quick guide`,
+    webPreferences: { contextIsolation: true }
+  });
+  attachLoadDiagnostics(guideWindow, 'Guide window');
+  guideWindow.loadURL(`http://localhost:${PORT}/guide.html`);
+  guideWindow.on('closed', () => { guideWindow = null; });
 }
 
 function setupAppMenu() {
@@ -209,6 +230,7 @@ function setupAppMenu() {
     {
       label: 'Help',
       submenu: [
+        { label: 'Quick guide', click: openGuideWindow },
         { label: `About ${APP_NAME}`, click: showAboutDialog }
       ]
     }

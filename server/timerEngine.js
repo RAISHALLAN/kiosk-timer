@@ -1,10 +1,27 @@
 const EventEmitter = require('events');
 
-// Colour bands for the display, in seconds-remaining (countdown) or
-// seconds-over-target (stopwatch). Tweak freely.
-const COUNTDOWN_AMBER_THRESHOLD_SECS = 30; // countdown: glows amber inside the last 30s,
-                                             // then red the moment it hits zero/over time
-const STOPWATCH_AMBER_THRESHOLD_SECS = 60; // stopwatch: turns amber 60s past target
+// Colour stages, proportional to the set time. Used for both the countdown
+// and a count-up that has a set time. Tweak freely (all values in seconds).
+const AMBER = { fraction: 1 / 6, min: 45, max: 300 };    // yellow, then orange
+const DARK_RED = { fraction: 1 / 15, min: 30, max: 120 };
+const FINAL_FLASH_SECS = 20;                              // faster red flash
+
+function stageStart(targetSeconds, { fraction, min, max }) {
+  return Math.min(max, Math.max(min, Math.round(targetSeconds * fraction)));
+}
+
+function colourFor(targetSeconds, elapsed) {
+  if (targetSeconds <= 0) return 'normal'; // nothing to be proportional to
+  const remaining = targetSeconds - elapsed;
+  if (remaining <= 0) return 'red';        // over time
+  if (remaining <= FINAL_FLASH_SECS) return 'final';
+  const darkRed = stageStart(targetSeconds, DARK_RED);
+  if (remaining <= darkRed) return 'darkred';
+  const amber = stageStart(targetSeconds, AMBER);
+  if (remaining <= (amber + darkRed) / 2) return 'orange';
+  if (remaining <= amber) return 'yellow';
+  return 'normal';
+}
 
 class TimerEngine extends EventEmitter {
   constructor() {
@@ -24,7 +41,7 @@ class TimerEngine extends EventEmitter {
       elapsedSeconds: 0,
       isRunning: false,
       startedAtMs: null,
-      colour: 'normal'        // 'normal' | 'amber' | 'red'
+      colour: 'normal'        // see colourFor()
     };
     this._segmentStartedAtMs = null;
   }
@@ -55,6 +72,7 @@ class TimerEngine extends EventEmitter {
       talkId: talkId ?? null,
       title: title || '',
       targetSeconds: Math.max(0, targetSeconds | 0),
+      allottedSeconds: Math.max(0, targetSeconds | 0),
       elapsedSeconds: 0,
       isRunning: true,
       startedAtMs: Date.now(),
@@ -74,6 +92,7 @@ class TimerEngine extends EventEmitter {
       talkId: null,
       title: title || 'Manual timing',
       targetSeconds: Math.max(0, targetSeconds | 0),
+      allottedSeconds: Math.max(0, targetSeconds | 0),
       elapsedSeconds: 0,
       isRunning: true,
       startedAtMs: Date.now(),
@@ -118,22 +137,6 @@ class TimerEngine extends EventEmitter {
     if (this.state.mode === 'idle') return;
 
     const elapsed = this._currentElapsed();
-    let colour = 'normal';
-
-    if (this.state.mode === 'countdown') {
-      const remaining = this.state.targetSeconds - elapsed;
-      if (remaining <= 0) colour = 'red';
-      else if (remaining <= COUNTDOWN_AMBER_THRESHOLD_SECS) colour = 'amber';
-    } else {
-      // stopwatch: only colour-change if a target was given
-      if (this.state.targetSeconds > 0) {
-        const over = elapsed - this.state.targetSeconds;
-        if (over >= STOPWATCH_AMBER_THRESHOLD_SECS) colour = 'red';
-        else if (over >= 0) colour = 'amber';
-      }
-    }
-
-    this.state.colour = colour;
     this._emit(elapsed);
   }
 
@@ -145,10 +148,11 @@ class TimerEngine extends EventEmitter {
       talkId: this.state.talkId,
       title: this.state.title,
       targetSeconds: this.state.targetSeconds,
+      allottedSeconds: this.state.allottedSeconds || 0,
       elapsedSeconds: elapsed,
       remainingSeconds: remaining,
       isRunning: this.state.isRunning,
-      colour: this.state.colour
+      colour: this.state.mode === 'idle' ? 'normal' : colourFor(this.state.targetSeconds, elapsed)
     });
   }
 }

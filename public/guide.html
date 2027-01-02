@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick guide</title>
+<style>
+  body { background:#121212; color:#eee; font-family:'Segoe UI',Arial,sans-serif; max-width:720px; margin:0 auto; padding:20px; line-height:1.5; }
+  h1 { font-size:1.5rem; } h2 { font-size:1.15rem; margin-top:28px; color:#8bc34a; }
+  code { background:#262626; padding:2px 6px; border-radius:4px; word-break:break-all; }
+  pre { background:#262626; padding:10px; border-radius:6px; white-space:pre-wrap; }
+  td { padding:4px 14px 4px 0; vertical-align:top; }
+</style>
+</head>
+<body>
+<h1>Meeting timer: quick guide</h1>
+
+<h2>Addresses</h2>
+<p>All devices must be on the same network as the timer PC.</p>
+<p>Control (phone, tablet or PC):<br><code id="control">http://PC-IP:8099/control.html</code></p>
+<p>Display (platform screen):<br><code id="display">http://PC-IP:8099/display.html</code></p>
+
+<h2>Colours</h2>
+<table>
+<tr><td style="color:#4caf50">Green</td><td>Plenty of time. A count-up with no set time stays green.</td></tr>
+<tr><td style="color:#ffd600">Yellow</td><td>Last sixth of the time (at least 45 seconds, at most 5 minutes)</td></tr>
+<tr><td style="color:#ff8c00">Orange</td><td>About halfway between yellow and dark red</td></tr>
+<tr><td style="color:#e00000">Dark red</td><td>Last fifteenth (at least 30 seconds, at most 2 minutes)</td></tr>
+<tr><td style="color:#ff1010">Fast red flash</td><td>Last 20 seconds</td></tr>
+<tr><td>Red/white flash</td><td>Over time</td></tr>
+</table>
+
+<h2>Display on a PC or laptop</h2>
+<ol>
+<li>Open the display address in a web browser.</li>
+<li>Press <b>F11</b> for full screen.</li>
+<li>Set the computer not to sleep or turn off the screen.</li>
+</ol>
+
+<h2>Display on a Fire TV Stick</h2>
+<p>Only sticks running <b>Fire OS</b> work. Newer <b>Vega OS</b> sticks cannot install these apps.</p>
+<ol>
+<li>Settings &gt; My Fire TV &gt; About: press select on the device name seven times to show Developer Options.</li>
+<li>Install <b>Downloader</b> from the Amazon Appstore, then allow it to install unknown apps in Developer Options.</li>
+<li>In Downloader, go to <code>fully-kiosk.com</code> and install Fully Kiosk Browser.</li>
+<li>In Fully, set <b>Start URL</b> to the display address.</li>
+<li>Turn on <b>Keep Screen On</b> and <b>Launch on Boot</b>. Turn off the action bar and address bar.</li>
+<li>Turn on <b>Kiosk Mode</b> last, and set your own PIN.</li>
+</ol>
+<p>To get back into the menu, long-press <b>Back</b> on the remote and enter the PIN.</p>
+
+<h2>Starting on boot (Fire TV)</h2>
+<p>Turn on ADB Debugging in Developer Options. On a PC with Google's SDK Platform-Tools, run these with the stick's IP address:</p>
+<pre>.\adb connect STICK-IP:5555
+.\adb shell pm grant de.ozerov.fully android.permission.SYSTEM_ALERT_WINDOW
+.\adb shell appops set de.ozerov.fully GET_USAGE_STATS allow</pre>
+<p>Turn ADB Debugging off when finished.</p>
+
+<h2>Optional: Home on Fire launcher</h2>
+<p>A free third-party app that can open Fully at boot instead of Amazon's home screen. An Amazon update could stop it working.</p>
+<ol>
+<li>In Downloader, enter <code>https://github.com/toolicious/home-on-fire/releases/latest/download/home-on-fire.apk</code></li>
+<li>Enable it under Accessibility, choose Fully Kiosk Browser as the target and turn on launch-on-boot.</li>
+</ol>
+
+<h2>Quick fixes</h2>
+<ul>
+<li><b>Display frozen or blank:</b> check the timer app is running on the PC, then restart the stick.</li>
+<li><b>Cannot connect:</b> check the Wi-Fi, and whether the PC's IP address has changed.</li>
+<li><b>Videos or adverts on start-up:</b> Settings &gt; Preferences &gt; Featured Content, turn off video and audio autoplay.</li>
+</ul>
+
+<h2>Help</h2>
+<p>Contact Raish. More information: <code>https://github.com/RAISHALLAN/kiosk-timer</code></p>
+<p>Questions or problems can also be raised at <code>https://github.com/RAISHALLAN/kiosk-timer/issues</code> (needs a free GitHub account). Posts are public, so leave out names, PINs and passwords.</p>
+
+<script>
+fetch('/api/network').then(r => r.json()).then(d => {
+  if (!d.ips || !d.ips.length) return;
+  for (const page of ['control', 'display']) {
+    document.getElementById(page).textContent = d.ips.map(ip => `http://${ip}:${d.port}/${page}.html`).join('  or  ');
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>
